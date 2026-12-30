@@ -28,7 +28,6 @@ const CONFIG = {
   orgCode: "competencias2026",
   nombreOrg: "AVSA",
   titulo: "Plan Carrera",
-  politicaUrl: "",   // enlace público a la Política de Tratamiento de Datos Personales de AVSA
   bajada: "",
   lema: ""
 };
@@ -586,14 +585,10 @@ async function cargar(){
   try{
     if(!firebase.apps.length) firebase.initializeApp(CONFIG.firebase);
     db=firebase.firestore();
-    const [docPublico, docFormacion] = await Promise.all([
-      db.collection(COL_PUBLICA).doc(ORG_CODE).get(),
-      db.collection(COL_FORMACION).doc(ORG_CODE).get()
-    ]);
+    const docPublico = await db.collection(COL_PUBLICA).doc(ORG_CODE).get();
     datos=(docPublico.exists && docPublico.data() && docPublico.data().payload)
       ? JSON.parse(docPublico.data().payload)
       : { orgName:CONFIG.nombreOrg, areas:[] };
-    portafolioDinamico = docFormacion.exists ? docFormacion.data() : null;
   }catch(e){
     modoDemo=true; datos=datosDemo();
     avisar('malo','No pudimos conectarnos para traer los cargos. Estás viendo un ejemplo. Intenta más tarde o avisa a Gestión Humana.');
@@ -1005,7 +1000,7 @@ function vistaPostular(){
         'background:var(--blanco);position:relative;margin-top:2px;" onclick="this.style.background=this.checked?\'#3F7A57\':\'\'">'+
       '<span style="font-size:15px;line-height:1.5;">'+
         'Autorizo a <strong>AVSA S.A.</strong> para recolectar y tratar mis datos personales con el fin de gestionar mi postulación al plan de carrera, '+
-        'de acuerdo con la '+(/^https:\/\//.test(CONFIG.politicaUrl||'')?'<a href="'+esc(CONFIG.politicaUrl)+'" target="_blank" rel="noopener"><strong>Política de Tratamiento de Datos Personales</strong></a>':'<strong>Política de Tratamiento de Datos Personales</strong>')+' de la organización. '+
+        'de acuerdo con la <strong>Política de Tratamiento de Datos Personales</strong> de la organización. '+
         'Entiendo que mis datos serán usados únicamente para este proceso y que puedo solicitar su eliminación en cualquier momento al área de Gestión Humana.'+
       '</span>'+
     '</label>';
@@ -1078,16 +1073,11 @@ async function enviar(){
     nombre:valorDe('nombre'), documento:valorDe('documento'), celular:valorDe('celular'),
     correo:valorDe('correo'), cargoActual:valorDe('cargoActual'), sede:valorDe('sede'),
     motivacion:valorDe('motivo'), ajustePct:r.pct,
-    autorizacion:true, autorizacionFecha:new Date().toISOString(), autorizacionVersion:'v1',
     requisitosClaveTotal:r.claves.length, requisitosClaveCumplidos:r.clavesOk.length,
     cumple:r.tiene.map(x=>x.texto), leFalta:r.faltan.map(x=>x.texto), estado:'nueva'
   };
 
-  if(modoDemo||!db){
-    enviando=false;
-    errorEnvio='No hay conexión con el sistema, así que tu postulación NO se envió. Inténtalo más tarde o avisa a Gestión Humana.';
-    pintar(); return;
-  }
+  if(modoDemo||!db){ guardarLocal(registro); enviando=false; ir('listo'); return; }
   try{
     registro.creadoEn=firebase.firestore.FieldValue.serverTimestamp();
     await db.collection(COL_POSTULACIONES).add(registro);
@@ -1150,183 +1140,406 @@ function vistaMisPostulaciones(){
 
 /* ---------- Formación y descuentos ---------- */
 const PORTAFOLIO=[
-  {
-    id:'pregrado',
-    label:'Pregrado',
-    desc:'11 programas en 6 instituciones',
-    instituciones:[
-      {
-        nombre:'UNIR',
-        sigla:'UNIR',
-        color:'azul',
-        programas:[
-          { nombre:'Ingeniería en Informática', modalidad:'Virtual', duracion:'9 semestres', valor:'$4.570.000', link:'https://estudiar.unir.edu.co/co/fco-esp-gr-ing-pregrado-ingenieria-informatica/' },
-          { nombre:'Contaduría Pública', modalidad:'Virtual', duracion:'10 cuatrimestres', valor:'$4.570.000', link:'https://estudiar.unir.edu.co/co/fco-esp-gr-em-pregrado-contaduria-publica/' }
-        ]
-      },
-      {
-        nombre:'UNAB',
-        sigla:'UNAB',
-        color:'cafe',
-        programas:[
-          { nombre:'Ingeniería Industrial', modalidad:'Virtual', duracion:'8 semestres', valor:'$2.779.950', link:'https://unab.edu.co/programas/ingenieria-industrial-virtual/' }
-        ]
-      },
-      {
-        nombre:'Universidad Santo Tomás',
-        sigla:'USTA',
-        color:'azul',
-        programas:[
-          { nombre:'Ingeniería de Sistemas', modalidad:'Virtual', duracion:'8 semestres', valor:'$3.910.000', link:'https://santotovirtual.edu.co/ingenieria-de-sistemas/' },
-          { nombre:'Ingeniería en Logística y Operaciones', modalidad:'Virtual', duracion:'8 semestres', valor:'$2.812.000', link:'https://santotovirtual.edu.co/ingenieria-en-logistica-y-operaciones/' }
-        ]
-      },
-      {
-        nombre:'UIS',
-        sigla:'UIS',
-        color:'verde-osc',
-        programas:[
-          { nombre:'Administración Agroindustrial', modalidad:'Distancia', duracion:'10 semestres', valor:'1.5 SMMLV / semestre', link:'https://pregrados.uis.edu.co/administracion-agroindustrial/' },
-          { nombre:'Gestión Empresarial', modalidad:'Distancia', duracion:'10 semestres', valor:'2 SMMLV / semestre', link:'https://pregrados.uis.edu.co/gestion-empresarial/' }
-        ]
-      },
-      {
-        nombre:'UTS',
-        sigla:'UTS',
-        color:'morado',
-        programas:[
-          { nombre:'Administración de Empresas', modalidad:'Presencial', duracion:'10 semestres', valor:'2 SMMLV / semestre', link:'https://www.uts.edu.co/sitio/administracion-de-empresas/' },
-          { nombre:'Ingeniería Electrónica', modalidad:'Presencial', duracion:'10 semestres', valor:'2 SMMLV / semestre', link:'https://www.uts.edu.co/sitio/ingenieria-electronica/' },
-          { nombre:'Ingeniería Electromecánica', modalidad:'Presencial', duracion:'10 semestres', valor:'2 SMMLV / semestre', link:'https://www.uts.edu.co/sitio/ingenieria-electromecanica/' }
-        ]
-      },
-      {
-        nombre:'IU Digital de Antioquia',
-        sigla:'IUD',
-        color:'rojo',
-        programas:[
-          { nombre:'Ingeniería Mecatrónica', modalidad:'Híbrida', duracion:'9 semestres', valor:'1.75 SMMLV / semestre', link:'https://www.iudigital.edu.co/index.php/pregrado/ingenieria-mecatronica' }
-        ]
-      }
+ {
+  "id": "pregrado",
+  "label": "Pregrado",
+  "instituciones": [
+   {
+    "nombre": "UNIR",
+    "sigla": "UNIR",
+    "color": "azul",
+    "programas": [
+     {
+      "nombre": "Ingeniería en Informática",
+      "modalidad": "Virtual",
+      "duracion": "9 semestres",
+      "valor": "$4.570.000",
+      "link": "https://estudiar.unir.edu.co/co/fco-esp-gr-ing-pregrado-ingenieria-informatica/"
+     },
+     {
+      "nombre": "Contaduría Pública",
+      "modalidad": "Virtual",
+      "duracion": "10 cuatrimestres",
+      "valor": "$4.570.000",
+      "link": "https://estudiar.unir.edu.co/co/fco-esp-gr-em-pregrado-contaduria-publica/"
+     }
     ]
-  },
-  {
-    id:'tecnologo',
-    label:'Tecnólogo',
-    desc:'9 programas en 3 instituciones',
-    instituciones:[
-      {
-        nombre:'UIS',
-        sigla:'UIS',
-        color:'verde-osc',
-        programas:[
-          { nombre:'Tecnología Agroindustrial', modalidad:'Distancia', duracion:'6 semestres', valor:'1 SMMLV / semestre', link:'https://pregrados.uis.edu.co/tecnologia-agroindustrial/' },
-          { nombre:'Tecnología Empresarial', modalidad:'Distancia', duracion:'6 semestres', valor:'1 SMMLV / semestre', link:'https://pregrados.uis.edu.co/tecnologia-empresarial/' }
-        ]
-      },
-      {
-        nombre:'UTS',
-        sigla:'UTS',
-        color:'morado',
-        programas:[
-          { nombre:'Tecnología en Gestión Agroindustrial', modalidad:'Presencial', duracion:'6 semestres', valor:'1.5 SMMLV / semestre', link:'https://www.uts.edu.co/sitio/tecnologia-en-gestion-agroindustrial/' },
-          { nombre:'Tecnología en Operación y Mantenimiento Electromecánico', modalidad:'Presencial', duracion:'6 semestres', valor:'1.5 SMMLV / semestre', link:'https://www.uts.edu.co/sitio/tecnologia-en-operacion-y-mantenimiento-electromecanico/' },
-          { nombre:'Tecnología en Implementación en Sistemas Electrónicos Industriales', modalidad:'Presencial', duracion:'6 semestres', valor:'1.5 SMMLV / semestre', link:'https://www.uts.edu.co/sitio/tecnologia-en-implementacion-de-sistemas-electronicos-industriales/' },
-          { nombre:'Tecnología en Producción Industrial', modalidad:'Presencial', duracion:'6 semestres', valor:'1.5 SMMLV / semestre', link:'https://www.uts.edu.co/sitio/tecnologia-en-produccion-industrial/' },
-          { nombre:'Tecnología en Gestión Empresarial', modalidad:'Virtual', duracion:'6 semestres', valor:'1.5 SMMLV / semestre', link:'https://www.utsvirtual.edu.co/sitio/estudia-tecnologia-empresarial-virtual-uts-virtual/' }
-        ]
-      },
-      {
-        nombre:'IU Digital de Antioquia',
-        sigla:'IUD',
-        color:'rojo',
-        programas:[
-          { nombre:'Tecnología en Gestión Comercial Agroempresarial', modalidad:'Virtual', duracion:'6 semestres', valor:'1.75 SMMLV / semestre', link:'https://www.iudigital.edu.co/index.php/tecnologias/tecnologia-en-gestion-comercial-agroempresarial' },
-          { nombre:'Tecnología en Gestión Administrativa', modalidad:'Virtual', duracion:'6 semestres', valor:'1.75 SMMLV / semestre', link:'https://www.iudigital.edu.co/index.php/tecnologias/tecnologia-en-gestion-administrativa' }
-        ]
-      }
+   },
+   {
+    "nombre": "UNAB",
+    "sigla": "UNAB",
+    "color": "cafe",
+    "programas": [
+     {
+      "nombre": "Ingeniería Industrial",
+      "modalidad": "Virtual",
+      "duracion": "8 semestres",
+      "valor": "$2.779.950",
+      "link": "https://unab.edu.co/programas/ingenieria-industrial-virtual/"
+     }
     ]
-  },
-  {
-    id:'tecnico',
-    label:'Técnico',
-    desc:'3 programas en 3 instituciones',
-    instituciones:[
-      {
-        nombre:'UIS',
-        sigla:'UIS',
-        color:'verde-osc',
-        programas:[
-          { nombre:'Técnica Profesional en Producción Agropecuaria', modalidad:'Distancia', duracion:'4 semestres', valor:'1 SMMLV / semestre', link:'https://pregrados.uis.edu.co/tecnica-profesional-en-produccion-agropecuaria/' }
-        ]
-      },
-      {
-        nombre:'CENTAC',
-        sigla:'CEN',
-        color:'cafe',
-        programas:[
-          { nombre:'Técnico Laboral en Electricidad Industrial', modalidad:'Presencial', duracion:'5 meses', valor:'$2.900.000', aviso:'Convenio institucional — consultar con Medición por Competencias' }
-        ]
-      },
-      {
-        nombre:'Univ. Manuela Beltrán',
-        sigla:'UMB',
-        color:'azul',
-        programas:[
-          { nombre:'Técnico en Operación de Equipos Industriales y Actividades Mineras', modalidad:'Virtual', duracion:'4 meses', valor:'$2.343.400', link:'https://umbvirtual.edu.co/programa/operacion-de-equipos-industriales-y-actividades-mineras/', aviso:'Convenio institucional — consultar con Medición por Competencias' }
-        ]
-      }
+   },
+   {
+    "nombre": "Universidad Santo Tomás",
+    "sigla": "USTA",
+    "color": "cafe",
+    "programas": [
+     {
+      "nombre": "Ingeniería de Sistemas",
+      "modalidad": "Virtual",
+      "duracion": "8 semestres",
+      "valor": "$3.910.000",
+      "link": "https://santotovirtual.edu.co/ingenieria-de-sistemas/"
+     },
+     {
+      "nombre": "Ingeniería en Logística y Operaciones",
+      "modalidad": "Virtual",
+      "duracion": "8 semestres",
+      "valor": "$2.812.000",
+      "link": "https://santotovirtual.edu.co/ingenieria-en-logistica-y-operaciones/"
+     }
     ]
-  },
-  {
-    id:'cursos',
-    label:'Cursos',
-    desc:'14 programas — la mayoría gratis',
-    instituciones:[
-      {
-        nombre:'Coursera · U. de los Andes',
-        sigla:'COU',
-        color:'azul',
-        programas:[
-          { nombre:'Comunicación, experimentación y aprendizaje en liderazgo', modalidad:'Virtual · Gratis', duracion:'4 módulos, 22 h', valor:'Gratis', link:'https://www.coursera.org/learn/comunicacion-experimentacion-aprendizaje' },
-          { nombre:'Autoliderazgo y gestión de emociones para desafíos complejos', modalidad:'Virtual · Gratis', duracion:'4 módulos, 15 h', valor:'Gratis', link:'https://www.coursera.org/learn/autoliderazgo-gestion-emociones' },
-          { nombre:'Analítica financiera', modalidad:'Virtual · Gratis', duracion:'4 módulos, 20 h', valor:'Gratis', link:'https://www.coursera.org/learn/analitica-financiera' },
-          { nombre:'Analítica de Procesos: Optimización desde los Datos', modalidad:'Virtual · Gratis', duracion:'6 módulos, 15 h', valor:'Gratis', link:'https://www.coursera.org/learn/analitica-procesos-optimizacion-desde-datos' },
-          { nombre:'Analytics en las organizaciones', modalidad:'Virtual · Gratis', duracion:'6 módulos, 20 h', valor:'Gratis', link:'https://www.coursera.org/learn/analytics-analisis-datos' },
-          { nombre:'Formulación y evaluación de proyectos complejos', modalidad:'Virtual · Gratis', duracion:'6 módulos, 43 h', valor:'Gratis', link:'https://www.coursera.org/learn/formulacion-evaluacion-proyectos-ingenieria' }
-        ]
-      },
-      {
-        nombre:'Universidad Libre',
-        sigla:'ULI',
-        color:'verde-osc',
-        programas:[
-          { nombre:'Introducción a Power BI', modalidad:'Virtual · Gratis', duracion:'6 módulos, 20 h', valor:'Gratis', link:'https://www.unilibre.edu.co/educacion-continua/curso-rapido-introduccion-a-power-bi/' },
-          { nombre:'Introducción a la Gerencia Estratégica', modalidad:'Virtual · Gratis', duracion:'5 temáticas, 10 h', valor:'Gratis', link:'https://www.unilibre.edu.co/educacion-continua/curso-rapido-introduccion-a-la-gerencia-estrategica/' },
-          { nombre:'Introducción a la Inteligencia Artificial', modalidad:'Virtual · Gratis', duracion:'5 temáticas, 10 h', valor:'Gratis', link:'https://www.unilibre.edu.co/educacion-continua/curso-rapido-introduccion-a-la-inteligencia-artificial/' }
-        ]
-      },
-      {
-        nombre:'SENA',
-        sigla:'SENA',
-        color:'morado',
-        programas:[
-          { nombre:'Bases de Datos: Generalidades y Sistemas de Gestión', modalidad:'Virtual · Gratis', duracion:'40 h', valor:'Gratis', link:'https://betowa.sena.edu.co/oferta/bases-de-datos-generalidades-y-sistemas-de-gestion?programId=73885&modality=V&level=11&technology=1' },
-          { nombre:'Comunicación en Equipos de Trabajo', modalidad:'Virtual · Gratis', duracion:'48 h', valor:'Gratis', link:'http://betowa.sena.edu.co/oferta/comunicacion-en-equipos-de-trabajo?programId=171415&modality=V&level=11&technology=1' },
-          { nombre:'Desarrollo de Habilidades Digitales para la Gestión de la Información', modalidad:'Virtual · Gratis', duracion:'48 h', valor:'Gratis', link:'https://betowa.sena.edu.co/oferta/desarrollo-de-habilidades-digitales-para-la-gestion-de-la-informacion?programId=159534&modality=V&level=11&technology=1' },
-          { nombre:'Excel Avanzado: Gestión Estratégica de Información', modalidad:'Virtual · Gratis', duracion:'48 h', valor:'Gratis', link:'https://betowa.sena.edu.co/oferta/desarrollo-de-habilidades-digitales-para-la-gestion-de-la-informacion?programId=159534&modality=V&level=11&technology=1' }
-        ]
-      },
-      {
-        nombre:'CENTAC',
-        sigla:'CEN',
-        color:'cafe',
-        programas:[
-          { nombre:'Refrigeración e Instalación de Aires Acondicionados', modalidad:'Presencial', duracion:'40 h', valor:'$1.650.000', aviso:'Convenio institucional — consultar con Medición por Competencias' }
-        ]
-      }
+   },
+   {
+    "nombre": "UIS",
+    "sigla": "UIS",
+    "color": "verde-osc",
+    "programas": [
+     {
+      "nombre": "Administración Agroindustrial",
+      "modalidad": "Distancia",
+      "duracion": "10 semestres",
+      "valor": "1,5 SMMLV por semestre",
+      "link": "https://pregrados.uis.edu.co/administracion-agroindustrial/"
+     },
+     {
+      "nombre": "Gestión Empresarial",
+      "modalidad": "Distancia",
+      "duracion": "10 semestres",
+      "valor": "2 SMMLV por semestre",
+      "link": "https://pregrados.uis.edu.co/gestion-empresarial/"
+     }
     ]
-  }
+   },
+   {
+    "nombre": "UTS",
+    "sigla": "UTS",
+    "color": "azul",
+    "programas": [
+     {
+      "nombre": "Administración de Empresas",
+      "modalidad": "Presencial (Diurna/Nocturna)",
+      "duracion": "10 semestres",
+      "valor": "2 SMMLV por semestre",
+      "link": "https://www.uts.edu.co/sitio/administracion-de-empresas/"
+     },
+     {
+      "nombre": "Ingeniería Electrónica",
+      "modalidad": "Presencial (Diurno/Nocturno)",
+      "duracion": "10 semestres",
+      "valor": "2 SMMLV por semestre",
+      "link": "https://www.uts.edu.co/sitio/ingenieria-electronica/"
+     },
+     {
+      "nombre": "Ingeniería Electromecánica",
+      "modalidad": "Presencial (Diurno/Nocturno)",
+      "duracion": "10 semestres",
+      "valor": "2 SMMLV por semestre",
+      "link": "https://www.uts.edu.co/sitio/ingenieria-electromecanica/"
+     }
+    ]
+   },
+   {
+    "nombre": "IU Digital de Antioquia",
+    "sigla": "IUD",
+    "color": "morado",
+    "programas": [
+     {
+      "nombre": "Ingeniería Mecatrónica",
+      "modalidad": "Híbrida",
+      "duracion": "9 semestres",
+      "valor": "1.75 SMMLV por semestre",
+      "link": "https://www.iudigital.edu.co/index.php/pregrado/ingenieria-mecatronica"
+     }
+    ]
+   }
+  ],
+  "desc": "11 programas en 6 instituciones"
+ },
+ {
+  "id": "tecnologo",
+  "label": "Tecnólogo",
+  "instituciones": [
+   {
+    "nombre": "UIS",
+    "sigla": "UIS",
+    "color": "verde-osc",
+    "programas": [
+     {
+      "nombre": "Tecnología Agroindustrial",
+      "modalidad": "Distancia",
+      "duracion": "6 semestres",
+      "valor": "1 SMMLV por semestre",
+      "link": "https://pregrados.uis.edu.co/tecnologia-agroindustrial/"
+     },
+     {
+      "nombre": "Tecnología Empresarial",
+      "modalidad": "Distancia",
+      "duracion": "6 semestres",
+      "valor": "1 SMMLV por semestre",
+      "link": "https://pregrados.uis.edu.co/tecnologia-empresarial/"
+     }
+    ]
+   },
+   {
+    "nombre": "UTS",
+    "sigla": "UTS",
+    "color": "azul",
+    "programas": [
+     {
+      "nombre": "Tecnología en Gestión Agroindustrial",
+      "modalidad": "Presencial (Nocturno)",
+      "duracion": "6 semestres",
+      "valor": "1.5 SMMLV por semestre",
+      "link": "https://www.uts.edu.co/sitio/tecnologia-en-gestion-agroindustrial/"
+     },
+     {
+      "nombre": "Tecnología en Operación y Mantenimiento Electromecánico",
+      "modalidad": "Presencial (Diurno/Nocturno)",
+      "duracion": "6 semestres",
+      "valor": "1.5 SMMLV por semestre",
+      "link": "https://www.uts.edu.co/sitio/tecnologia-en-operacion-y-mantenimiento-electromecanico/"
+     },
+     {
+      "nombre": "Tecnología en Implementación en Sistemas Electrónicos Industriales",
+      "modalidad": "Presencial (Diurno/Nocturno)",
+      "duracion": "6 semestres",
+      "valor": "1.5 SMMLV por semestre",
+      "link": "https://www.uts.edu.co/sitio/tecnologia-en-implementacion-de-sistemas-electronicos-industriales/"
+     },
+     {
+      "nombre": "Tecnología en Producción Industrial",
+      "modalidad": "Presencial (Diurno/Nocturno)",
+      "duracion": "6 semestres",
+      "valor": "1.5 SMMLV por semestre",
+      "link": "https://www.uts.edu.co/sitio/tecnologia-en-produccion-industrial/"
+     },
+     {
+      "nombre": "Tecnología en Gestión Empresarial",
+      "modalidad": "Virtual",
+      "duracion": "6 semestres",
+      "valor": "1.5 SMMLV por semestre",
+      "link": "https://www.utsvirtual.edu.co/sitio/estudia-tecnologia-empresarial-virtual-uts-virtual/"
+     }
+    ]
+   },
+   {
+    "nombre": "IU Digital de Antioquia",
+    "sigla": "IUD",
+    "color": "morado",
+    "programas": [
+     {
+      "nombre": "Tecnología en Gestión Comercial Agroempresarial",
+      "modalidad": "Virtual",
+      "duracion": "6 semestres",
+      "valor": "1.75 SMMLV por semestre",
+      "link": "https://www.iudigital.edu.co/index.php/tecnologias/tecnologia-en-gestion-comercial-agroempresarial"
+     },
+     {
+      "nombre": "Tecnología en Gestión Administrativa",
+      "modalidad": "Virtual",
+      "duracion": "6 semestres",
+      "valor": "1.75 SMMLV por semestre",
+      "link": "https://www.iudigital.edu.co/index.php/tecnologias/tecnologia-en-gestion-administrativa"
+     }
+    ]
+   }
+  ],
+  "desc": "9 programas en 3 instituciones"
+ },
+ {
+  "id": "tecnico",
+  "label": "Técnico",
+  "instituciones": [
+   {
+    "nombre": "UIS",
+    "sigla": "UIS",
+    "color": "verde-osc",
+    "programas": [
+     {
+      "nombre": "Técnica Profesional en Producción Agropecuaria",
+      "modalidad": "Distancia",
+      "duracion": "4 semestres",
+      "valor": "1 SMMLV",
+      "link": "https://pregrados.uis.edu.co/tecnica-profesional-en-produccion-agropecuaria/"
+     }
+    ]
+   },
+   {
+    "nombre": "CENTAC",
+    "sigla": "CENT",
+    "color": "rojo",
+    "programas": [
+     {
+      "nombre": "Técnico Laboral en Electricidad Industrial",
+      "modalidad": "Presencial",
+      "duracion": "5 meses",
+      "valor": "$2.900.000 (crédito $3.400.000)",
+      "aviso": "Convenio institucional, consultar con el área de medición por competencias."
+     }
+    ]
+   },
+   {
+    "nombre": "Universidad Manuela Beltrán",
+    "sigla": "UMB",
+    "color": "cafe",
+    "programas": [
+     {
+      "nombre": "Técnico en Operación de Equipos Industriales y Actividades Mineras",
+      "modalidad": "Virtual",
+      "duracion": "4 meses",
+      "valor": "$2.343.400",
+      "link": "https://umbvirtual.edu.co/programa/operacion-de-equipos-industriales-y-actividades-mineras/",
+      "aviso": "Convenio institucional, consultar con el área de medición por competencias."
+     }
+    ]
+   }
+  ],
+  "desc": "3 programas en 3 instituciones"
+ },
+ {
+  "id": "cursos",
+  "label": "Cursos",
+  "instituciones": [
+   {
+    "nombre": "Coursera – Universidad de Los Andes",
+    "sigla": "COU",
+    "color": "azul",
+    "programas": [
+     {
+      "nombre": "Comunicación, experimentación y aprendizaje en liderazgo",
+      "modalidad": "Virtual · Gratis",
+      "duracion": "4 módulos, 22 horas",
+      "valor": "Gratis",
+      "link": "https://www.coursera.org/learn/comunicacion-experimentacion-aprendizaje"
+     },
+     {
+      "nombre": "Autoliderazgo y gestión de emociones para avanzar en desafíos complejos",
+      "modalidad": "Virtual · Gratis",
+      "duracion": "4 módulos, 15 horas",
+      "valor": "Gratis",
+      "link": "https://www.coursera.org/learn/autoliderazgo-gestion-emociones"
+     },
+     {
+      "nombre": "Analítica financiera",
+      "modalidad": "Virtual · Gratis",
+      "duracion": "4 módulos, 20 horas",
+      "valor": "Gratis",
+      "link": "https://www.coursera.org/learn/analitica-financiera"
+     },
+     {
+      "nombre": "Analítica de Procesos: Optimización desde los Datos",
+      "modalidad": "Virtual · Gratis",
+      "duracion": "6 módulos, 15 horas",
+      "valor": "Gratis",
+      "link": "https://www.coursera.org/learn/analitica-procesos-optimizacion-desde-datos"
+     },
+     {
+      "nombre": "Analytics en las organizaciones",
+      "modalidad": "Virtual · Gratis",
+      "duracion": "6 módulos, 20 horas",
+      "valor": "Gratis",
+      "link": "https://www.coursera.org/learn/analytics-analisis-datos"
+     },
+     {
+      "nombre": "Formulación y evaluación de proyectos complejos",
+      "modalidad": "Virtual · Gratis",
+      "duracion": "6 módulos, 43 horas",
+      "valor": "Gratis",
+      "link": "https://www.coursera.org/learn/formulacion-evaluacion-proyectos-ingenieria"
+     }
+    ]
+   },
+   {
+    "nombre": "Universidad Libre",
+    "sigla": "ULI",
+    "color": "verde-osc",
+    "programas": [
+     {
+      "nombre": "Introducción a Power BI",
+      "modalidad": "Virtual",
+      "duracion": "6 módulos, 20 horas",
+      "valor": "Gratis",
+      "link": "https://www.unilibre.edu.co/educacion-continua/curso-rapido-introduccion-a-power-bi/"
+     },
+     {
+      "nombre": "Introducción a la Gerencia Estratégica",
+      "modalidad": "Virtual",
+      "duracion": "5 temáticas, 10 horas",
+      "valor": "Gratis",
+      "link": "https://www.unilibre.edu.co/educacion-continua/curso-rapido-introduccion-a-la-gerencia-estrategica/"
+     },
+     {
+      "nombre": "Introducción a la Inteligencia Artificial",
+      "modalidad": "Virtual",
+      "duracion": "5 temáticas, 10 horas",
+      "valor": "Gratis",
+      "link": "https://www.unilibre.edu.co/educacion-continua/curso-rapido-introduccion-a-la-inteligencia-artificial/"
+     }
+    ]
+   },
+   {
+    "nombre": "SENA",
+    "sigla": "SENA",
+    "color": "verde-osc",
+    "programas": [
+     {
+      "nombre": "Bases de Datos: Generalidades y Sistemas de Gestión",
+      "modalidad": "Virtual · Gratis",
+      "duracion": "40 horas",
+      "valor": "Gratis",
+      "link": "https://betowa.sena.edu.co/oferta/bases-de-datos-generalidades-y-sistemas-de-gestion?programId=73885&modality=V&level=11&technology=1"
+     },
+     {
+      "nombre": "Comunicación en Equipos de Trabajo",
+      "modalidad": "Virtual · Gratis",
+      "duracion": "48 horas",
+      "valor": "Gratis",
+      "link": "http://betowa.sena.edu.co/oferta/comunicacion-en-equipos-de-trabajo?programId=171415&modality=V&level=11&technology=1"
+     },
+     {
+      "nombre": "Desarrollo de Habilidades Digitales para la Gestión de la Información",
+      "modalidad": "Virtual · Gratis",
+      "duracion": "48 horas",
+      "valor": "Gratis",
+      "link": "https://betowa.sena.edu.co/oferta/desarrollo-de-habilidades-digitales-para-la-gestion-de-la-informacion?programId=159534&modality=V&level=11&technology=1"
+     },
+     {
+      "nombre": "Excel Avanzado: Gestión Estratégica de Información",
+      "modalidad": "Virtual · Gratis",
+      "duracion": "48 horas",
+      "valor": "Gratis",
+      "link": "https://betowa.sena.edu.co/oferta/desarrollo-de-habilidades-digitales-para-la-gestion-de-la-informacion?programId=159534&modality=V&level=11&technology=1"
+     }
+    ]
+   },
+   {
+    "nombre": "CENTAC",
+    "sigla": "CENT",
+    "color": "rojo",
+    "programas": [
+     {
+      "nombre": "Refrigeración e Instalación de Aires Acondicionados",
+      "modalidad": "Presencial",
+      "duracion": "40 horas",
+      "valor": "$1.650.000 (crédito $1.800.000)",
+      "aviso": "Convenio institucional, consultar con el área de medición por competencias."
+     }
+    ]
+   }
+  ],
+  "desc": "14 programas en 4 instituciones"
+ }
 ];
 
 function vistaFormacion(){
@@ -1337,18 +1550,8 @@ function vistaFormacion(){
     '<p class="lead-pag">Convenios y programas disponibles para colaboradores de '+esc(CONFIG.nombreOrg)+'. Selecciona la categoría que te interesa.</p></div>';
   f.appendChild(cab);
 
-  // Usa el portafolio guardado en la nube; si no hay, usa el bloque estático
-  const fuentePortafolio = (portafolioDinamico && portafolioDinamico.categorias && portafolioDinamico.categorias.length)
-    ? portafolioDinamico.categorias
-    : PORTAFOLIO;
-
-  // Si la nube no tiene nada todavía, avisa
-  if(!portafolioDinamico && hayFirebase){
-    const avF=document.createElement('p');
-    avF.style.cssText='font-size:14px;color:#888;margin:0 0 18px';
-    avF.textContent='Aún no hay programas cargados desde la nube. Gestión Humana los agregará desde el artefacto administrativo.';
-    f.appendChild(avF);
-  }
+  // El portafolio está incrustado en este archivo (no depende de la nube)
+  const fuentePortafolio = PORTAFOLIO;
 
   // Estado de la pestaña activa
   let catActiva=fuentePortafolio[0] ? fuentePortafolio[0].id : '';
@@ -1405,9 +1608,9 @@ function vistaFormacion(){
             '<span class="prog-badge">'+esc(prog.duracion)+'</span>'+
             '<span class="prog-badge '+(modalidadBadge)+'">'+esc(prog.modalidad.split('·')[0].trim())+'</span>'+
           '</div>'+
-          '<p class="prog-valor">'+esc(prog.valor)+(esGratis?'':' <span>por semestre/curso</span>')+'</p>'+
-          (prog.aviso?'<p class="prog-link-aviso">📋 '+esc(prog.aviso)+'</p>':
-            (/^https?:\/\//.test(prog.link||'')?'<a class="prog-link" href="'+esc(prog.link)+'" target="_blank" rel="noopener">Ver programa ↗</a>':''));
+          '<p class="prog-valor">'+esc(prog.valor)+'</p>'+
+          (prog.link?'<a class="prog-link" href="'+esc(prog.link)+'" target="_blank" rel="noopener">Ver programa ↗</a>':'')+
+          (prog.aviso?'<p class="prog-link-aviso">📋 '+esc(prog.aviso)+'</p>':'');
         rejilla.appendChild(card);
       });
       bloque.appendChild(rejilla);
